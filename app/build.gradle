@@ -37,10 +37,10 @@ dependencies {
     implementation libs.constraintlayout
     implementation libs.firebase.firestore
 
-    //APP FEATURES:
-    implementation 'com.google.firebase:firebase-auth-ktx'
-    implementation 'com.google.firebase:firebase-storage-ktx'
-    implementation 'com.google.firebase:firebase-messaging-ktx'
+    // APP FEATURES:
+    implementation 'com.google.firebase:firebase-auth:23.1.0'
+    implementation 'com.google.firebase:firebase-storage:21.0.1'
+    implementation 'com.google.firebase:firebase-messaging:24.1.0'
 
     testImplementation libs.junit
     androidTestImplementation libs.ext.junit

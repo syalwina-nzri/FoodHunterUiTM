@@ -1,5 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
+    <color name="primary_green">#2E7D32</color>
+    <color name="primary_green_dark">#1B5E20</color>
+    <color name="primary_green_light">#4CAF50</color>
+
+    <color name="accent_orange">#F57C00</color>
+    <color name="accent_orange_light">#FF9800</color>
+    <color name="accent_orange_dark">#E65100</color>
+
+    <color name="page_background">#F4F6F4</color>
+    <color name="background_light">#FAFAFA</color>
+    <color name="background_dark">#E8EBE8</color>
+    <color name="surface_white">#FFFFFF</color>
+    <color name="surface_variant">#F8F9FA</color>
+
+    <color name="text_primary">#1A1A1A</color>
+    <color name="text_secondary">#6B7280</color>
+    <color name="text_hint">#9CA3AF</color>
+    <color name="text_white">#FFFFFF</color>
+
+    <color name="error_color">#D32F2F</color>
+
+    <color name="badge_low_bg">#F0FDF4</color>
+    <color name="badge_low_text">#15803D</color>
+
+    <color name="badge_mod_bg">#FFFBEB</color>
+    <color name="badge_mod_text">#B45309</color>
+
+    <color name="badge_high_bg">#FEF2F2</color>
+    <color name="badge_high_text">#DC2626</color>
 </resources>

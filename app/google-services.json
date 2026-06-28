@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "636409669487",
+    "project_id": "food-hunter-uitm",
+    "storage_bucket": "food-hunter-uitm.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:636409669487:android:92f9e74ff845c714412a9a",
+        "android_client_info": {
+          "package_name": "com.example.foodhunteruitm"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBh4BDi01fTJMqin2vla2Q7pIT7LlIbuPY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
