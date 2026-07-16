@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="72dp"
+    android:layout_height="72dp"
+    android:layout_marginEnd="8dp"
+    android:background="@drawable/photo_placeholder_bg">
+
+    <!-- Photo Image View - Fixed size -->
+    <ImageView
+        android:id="@+id/ivPhoto"
+        android:layout_width="72dp"
+        android:layout_height="72dp"
+        android:scaleType="centerCrop"
+        android:src="@drawable/ic_image_placeholder" />
+
+    <!-- Remove Button (X) - Positioned on top right -->
+    <ImageView
+        android:id="@+id/ivRemovePhoto"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:layout_alignParentEnd="true"
+        android:layout_alignParentTop="true"
+        android:layout_marginEnd="-6dp"
+        android:layout_marginTop="-6dp"
+        android:src="@drawable/ic_close"
+        android:contentDescription="Remove photo"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="@drawable/remove_button_bg"
+        android:padding="2dp" />
+
+</RelativeLayout>
