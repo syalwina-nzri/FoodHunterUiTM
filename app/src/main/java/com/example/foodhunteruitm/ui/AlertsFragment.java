@@ -1,5 +1,7 @@
 package com.example.foodhunteruitm.ui;
 
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
@@ -8,7 +10,6 @@ import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -25,17 +26,14 @@ import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.QueryDocumentSnapshot;
-import com.google.firebase.firestore.QuerySnapshot;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
 
 public class AlertsFragment extends Fragment {
 
@@ -56,11 +54,7 @@ public class AlertsFragment extends Fragment {
     private ListenerRegistration crowdReportsListener;
     private ListenerRegistration reviewsListener;
     private ListenerRegistration newStallsListener;
-    private ListenerRegistration readStatusListener;
     private String currentUserId;
-
-    // ✅ Cache for read statuses
-    private Map<String, Boolean> readStatusCache = new HashMap<>();
 
     @Nullable
     @Override
@@ -79,8 +73,7 @@ public class AlertsFragment extends Fragment {
         setupRecyclerView();
         setupListeners();
 
-        // ✅ Load read statuses first, then start listening
-        loadReadStatusesAndStartListening();
+        startListeningForNotifications();
 
         return view;
     }
@@ -106,9 +99,13 @@ public class AlertsFragment extends Fragment {
     }
 
     private void setupListeners() {
-        // ✅ Mark All Read - Now saves to Firestore
         tvMarkAllRead.setOnClickListener(v -> {
-            markAllNotificationsAsRead();
+            for (NotificationItem item : allNotifications) {
+                item.setRead(true);
+            }
+            filterNotifications(currentTab);
+            updateSubtitle();
+            tvMarkAllRead.setVisibility(View.GONE);
         });
 
         tabAll.setOnClickListener(v -> selectTab(tabAll, "All"));
@@ -173,122 +170,50 @@ public class AlertsFragment extends Fragment {
     }
 
     // ============================================================
-    // ✅ LOAD READ STATUSES AND START LISTENING
+    // ✅ CHECK NOTIFICATION PREFERENCE
     // ============================================================
 
-    private void loadReadStatusesAndStartListening() {
-        if (currentUserId == null) {
-            Log.e(TAG, "User not logged in");
-            loadSampleNotifications();
-            return;
+    private boolean isNotificationTypeEnabled(String type) {
+        if (getContext() == null) return false;
+
+        SharedPreferences prefs = requireContext().getSharedPreferences("NotificationSettings", Context.MODE_PRIVATE);
+
+        switch (type) {
+            case "crowd":
+                return prefs.getBoolean("crowd_alerts", false);
+            case "location":
+                return prefs.getBoolean("new_locations", false);
+            case "review":
+                return prefs.getBoolean("review_notifications", false);
+            default:
+                return false;
         }
-
-        tvSubtitle.setText("Loading notifications...");
-
-        // ✅ First, load all read statuses into cache
-        firestore.collection("notification_read_status")
-                .whereEqualTo("userId", currentUserId)
-                .get()
-                .addOnSuccessListener(queryDocumentSnapshots -> {
-                    // ✅ Clear cache and load from Firestore
-                    readStatusCache.clear();
-
-                    for (QueryDocumentSnapshot document : queryDocumentSnapshots) {
-                        String notificationId = document.getString("notificationId");
-                        String type = document.getString("type");
-                        Boolean isRead = document.getBoolean("isRead");
-
-                        if (notificationId != null && isRead != null) {
-                            // ✅ Store in cache with composite key: type_notificationId
-                            String key = type + "_" + notificationId;
-                            readStatusCache.put(key, isRead);
-                            Log.d(TAG, "✅ Loaded read status: " + key + " = " + isRead);
-                        }
-                    }
-
-                    Log.d(TAG, "✅ Loaded " + readStatusCache.size() + " read statuses");
-
-                    // ✅ Now start listening for notifications
-                    startListeningForNotifications();
-                })
-                .addOnFailureListener(e -> {
-                    Log.e(TAG, "Failed to load read statuses: " + e.getMessage());
-                    // Still start listening
-                    startListeningForNotifications();
-                });
     }
 
     // ============================================================
-    // ✅ GET READ STATUS FROM CACHE
+    // ✅ SORT AND UPDATE UI (NEWEST FIRST)
     // ============================================================
 
-    private boolean getReadStatus(String notificationId, String type) {
-        String key = type + "_" + notificationId;
-        Boolean cached = readStatusCache.get(key);
-        return cached != null && cached;
-    }
+    private void sortAndUpdateUI() {
+        if (getActivity() == null) return;
 
-    // ============================================================
-    // ✅ MARK ALL NOTIFICATIONS AS READ - SAVES TO FIRESTORE
-    // ============================================================
-
-    private void markAllNotificationsAsRead() {
-        if (allNotifications.isEmpty()) {
-            return;
-        }
-
-        tvMarkAllRead.setText("Marking...");
-        tvMarkAllRead.setEnabled(false);
-
-        for (NotificationItem item : allNotifications) {
-            if (!item.isRead()) {
-                // Mark as read in local list
-                item.setRead(true);
-
-                // ✅ Update cache
-                String key = item.getType() + "_" + item.getId();
-                readStatusCache.put(key, true);
-
-                // ✅ Save to Firestore
-                saveNotificationReadStatus(item);
+        // ✅ Sort all notifications by timestamp descending (newest first)
+        Collections.sort(allNotifications, new Comparator<NotificationItem>() {
+            @Override
+            public int compare(NotificationItem o1, NotificationItem o2) {
+                Date t1 = o1.getTimestamp();
+                Date t2 = o2.getTimestamp();
+                if (t1 == null && t2 == null) return 0;
+                if (t1 == null) return 1;
+                if (t2 == null) return -1;
+                return t2.compareTo(t1); // descending
             }
-        }
+        });
 
-        // ✅ Update UI
-        filterNotifications(currentTab);
-        updateSubtitle();
-        tvMarkAllRead.setVisibility(View.GONE);
-        tvMarkAllRead.setText("Mark all read");
-        tvMarkAllRead.setEnabled(true);
-
-        Toast.makeText(getContext(), "All notifications marked as read", Toast.LENGTH_SHORT).show();
-    }
-
-    // ============================================================
-    // ✅ SAVE NOTIFICATION READ STATUS TO FIRESTORE
-    // ============================================================
-
-    private void saveNotificationReadStatus(NotificationItem item) {
-        if (currentUserId == null) return;
-
-        String docId = currentUserId + "_" + item.getId();
-
-        Map<String, Object> readData = new HashMap<>();
-        readData.put("userId", currentUserId);
-        readData.put("notificationId", item.getId());
-        readData.put("type", item.getType());
-        readData.put("isRead", true);
-        readData.put("readAt", new Date());
-
-        firestore.collection("notification_read_status")
-                .document(docId)
-                .set(readData)
-                .addOnSuccessListener(aVoid -> {
-                    Log.d(TAG, "✅ Read status saved for: " + docId);
-                })
-                .addOnFailureListener(e -> {
-                    Log.e(TAG, "Failed to save read status: " + e.getMessage());
-                });
+        getActivity().runOnUiThread(() -> {
+            filterNotifications(currentTab);
+            updateSubtitle();
+        });
     }
 
     // ============================================================
@@ -297,8 +222,12 @@ public class AlertsFragment extends Fragment {
 
     private void startListeningForNotifications() {
         if (currentUserId == null) {
+            Log.e(TAG, "User not logged in");
+            loadSampleNotifications();
             return;
         }
+
+        tvSubtitle.setText("Loading notifications...");
 
         // ✅ 1. Listen for crowd reports
         crowdReportsListener = firestore.collection("crowd_reports")
@@ -311,7 +240,12 @@ public class AlertsFragment extends Fragment {
                     }
 
                     if (queryDocumentSnapshots != null) {
-                        // Clear existing crowd notifications
+                        if (!isNotificationTypeEnabled("crowd")) {
+                            allNotifications.removeIf(item -> "crowd".equals(item.getType()));
+                            sortAndUpdateUI();
+                            return;
+                        }
+
                         allNotifications.removeIf(item -> "crowd".equals(item.getType()));
 
                         for (QueryDocumentSnapshot document : queryDocumentSnapshots) {
@@ -324,22 +258,30 @@ public class AlertsFragment extends Fragment {
 
                                 if (stallName == null || crowdLevel == null) continue;
 
-                                // ✅ Check read status from cache
-                                boolean isRead = getReadStatus(reportId, "crowd");
-
                                 String message = "📍 " + stallName + " is now " + crowdLevel + " crowd";
                                 if (reportedBy != null && !reportedBy.isEmpty()) {
                                     message += " (by " + reportedBy + ")";
                                 }
 
-                                NotificationItem item = new NotificationItem(
-                                        reportId,
-                                        message,
-                                        "crowd",
-                                        formatTime(timestamp),
-                                        isRead
-                                );
-                                allNotifications.add(item);
+                                boolean exists = false;
+                                for (NotificationItem item : allNotifications) {
+                                    if (item.getId() != null && item.getId().equals(reportId) && "crowd".equals(item.getType())) {
+                                        exists = true;
+                                        break;
+                                    }
+                                }
+
+                                if (!exists) {
+                                    NotificationItem item = new NotificationItem(
+                                            reportId,
+                                            message,
+                                            "crowd",
+                                            formatTime(timestamp),
+                                            timestamp,
+                                            false
+                                    );
+                                    allNotifications.add(item);
+                                }
 
                             } catch (Exception ex) {
                                 Log.e(TAG, "Error parsing crowd report: " + ex.getMessage());
@@ -360,7 +302,12 @@ public class AlertsFragment extends Fragment {
                     }
 
                     if (queryDocumentSnapshots != null) {
-                        // Clear existing review notifications
+                        if (!isNotificationTypeEnabled("review")) {
+                            allNotifications.removeIf(item -> "review".equals(item.getType()));
+                            sortAndUpdateUI();
+                            return;
+                        }
+
                         allNotifications.removeIf(item -> "review".equals(item.getType()));
 
                         for (QueryDocumentSnapshot document : queryDocumentSnapshots) {
@@ -378,20 +325,28 @@ public class AlertsFragment extends Fragment {
                                     userName = "Someone";
                                 }
 
-                                // ✅ Check read status from cache
-                                boolean isRead = getReadStatus(reviewId, "review");
-
                                 int rating = ratingLong != null ? ratingLong.intValue() : 0;
                                 String message = "⭐ " + userName + " rated " + stallName + " " + rating + " stars";
 
-                                NotificationItem item = new NotificationItem(
-                                        reviewId,
-                                        message,
-                                        "review",
-                                        formatTime(timestamp),
-                                        isRead
-                                );
-                                allNotifications.add(item);
+                                boolean exists = false;
+                                for (NotificationItem item : allNotifications) {
+                                    if (item.getId() != null && item.getId().equals(reviewId) && "review".equals(item.getType())) {
+                                        exists = true;
+                                        break;
+                                    }
+                                }
+
+                                if (!exists) {
+                                    NotificationItem item = new NotificationItem(
+                                            reviewId,
+                                            message,
+                                            "review",
+                                            formatTime(timestamp),
+                                            timestamp,
+                                            false
+                                    );
+                                    allNotifications.add(item);
+                                }
 
                             } catch (Exception ex) {
                                 Log.e(TAG, "Error parsing review: " + ex.getMessage());
@@ -412,7 +367,12 @@ public class AlertsFragment extends Fragment {
                     }
 
                     if (queryDocumentSnapshots != null) {
-                        // Clear existing location notifications
+                        if (!isNotificationTypeEnabled("location")) {
+                            allNotifications.removeIf(item -> "location".equals(item.getType()));
+                            sortAndUpdateUI();
+                            return;
+                        }
+
                         allNotifications.removeIf(item -> "location".equals(item.getType()));
 
                         for (QueryDocumentSnapshot document : queryDocumentSnapshots) {
@@ -428,19 +388,27 @@ public class AlertsFragment extends Fragment {
                                     continue;
                                 }
 
-                                // ✅ Check read status from cache
-                                boolean isRead = getReadStatus(stallId, "location");
-
                                 String message = "🆕 New location added: " + stallName;
 
-                                NotificationItem item = new NotificationItem(
-                                        stallId,
-                                        message,
-                                        "location",
-                                        formatTime(timestamp),
-                                        isRead
-                                );
-                                allNotifications.add(item);
+                                boolean exists = false;
+                                for (NotificationItem item : allNotifications) {
+                                    if (item.getId() != null && item.getId().equals(stallId) && "location".equals(item.getType())) {
+                                        exists = true;
+                                        break;
+                                    }
+                                }
+
+                                if (!exists) {
+                                    NotificationItem item = new NotificationItem(
+                                            stallId,
+                                            message,
+                                            "location",
+                                            formatTime(timestamp),
+                                            timestamp,
+                                            false
+                                    );
+                                    allNotifications.add(item);
+                                }
 
                             } catch (Exception ex) {
                                 Log.e(TAG, "Error parsing stall: " + ex.getMessage());
@@ -449,19 +417,6 @@ public class AlertsFragment extends Fragment {
                         sortAndUpdateUI();
                     }
                 });
-    }
-
-    // ============================================================
-    // ✅ SORT AND UPDATE UI
-    // ============================================================
-
-    private void sortAndUpdateUI() {
-        if (getActivity() == null) return;
-
-        getActivity().runOnUiThread(() -> {
-            filterNotifications(currentTab);
-            updateSubtitle();
-        });
     }
 
     // ============================================================
@@ -492,13 +447,14 @@ public class AlertsFragment extends Fragment {
 
     private void loadSampleNotifications() {
         allNotifications.clear();
-        allNotifications.add(new NotificationItem("1", "📍 Warung Kak Ina is now Low Crowd", "crowd", "2h ago", false));
-        allNotifications.add(new NotificationItem("2", "⭐ User rated Cafe Kolej Melati 4 stars", "review", "3h ago", false));
-        allNotifications.add(new NotificationItem("3", "🆕 New location added: Station Mee Goreng", "location", "5h ago", true));
-        allNotifications.add(new NotificationItem("4", "📍 Cafe Kolej Melati is now High Crowd", "crowd", "1d ago", true));
+        Date now = new Date();
+        // For sample, we'll use dummy timestamps
+        allNotifications.add(new NotificationItem("1", "📍 Warung Kak Ina is now Low Crowd", "crowd", "2h ago", new Date(now.getTime() - 7200000), false));
+        allNotifications.add(new NotificationItem("2", "⭐ User rated Cafe Kolej Melati 4 stars", "review", "3h ago", new Date(now.getTime() - 10800000), false));
+        allNotifications.add(new NotificationItem("3", "🆕 New location added: Station Mee Goreng", "location", "5h ago", new Date(now.getTime() - 18000000), true));
+        allNotifications.add(new NotificationItem("4", "📍 Cafe Kolej Melati is now High Crowd", "crowd", "1d ago", new Date(now.getTime() - 86400000), true));
 
-        filterNotifications(currentTab);
-        updateSubtitle();
+        sortAndUpdateUI();
     }
 
     // ============================================================
@@ -520,10 +476,6 @@ public class AlertsFragment extends Fragment {
         if (newStallsListener != null) {
             newStallsListener.remove();
             newStallsListener = null;
-        }
-        if (readStatusListener != null) {
-            readStatusListener.remove();
-            readStatusListener = null;
         }
     }
 
@@ -584,10 +536,10 @@ public class AlertsFragment extends Fragment {
                 holder.llIcon.setBackgroundResource(R.drawable.notification_icon_bg);
             }
 
-            // ✅ Unread dot - uses item.isRead()
+            // Unread dot
             holder.viewUnreadDot.setVisibility(item.isRead() ? View.GONE : View.VISIBLE);
 
-            // ✅ Set background based on read status
+            // Set background based on read status
             if (!item.isRead()) {
                 holder.itemView.setBackgroundColor(
                         ContextCompat.getColor(holder.itemView.getContext(), R.color.notification_unread)

@@ -1,21 +1,25 @@
 package com.example.foodhunteruitm.models;
 
+import java.util.Date;
+
 public class NotificationItem {
     private String id;
     private String title;
     private String type; // "crowd", "location", "review"
-    private String time;
+    private String time; // formatted time string for display
+    private Date timestamp; // actual timestamp for sorting
     private boolean isRead;
 
     public NotificationItem() {
-        // Default constructor for Firestore
+        // Default constructor required for Firestore
     }
 
-    public NotificationItem(String id, String title, String type, String time, boolean isRead) {
+    public NotificationItem(String id, String title, String type, String time, Date timestamp, boolean isRead) {
         this.id = id;
         this.title = title;
         this.type = type;
         this.time = time;
+        this.timestamp = timestamp;
         this.isRead = isRead;
     }
 
@@ -31,6 +35,9 @@ public class NotificationItem {
 
     public String getTime() { return time; }
     public void setTime(String time) { this.time = time; }
+
+    public Date getTimestamp() { return timestamp; }
+    public void setTimestamp(Date timestamp) { this.timestamp = timestamp; }
 
     public boolean isRead() { return isRead; }
     public void setRead(boolean read) { isRead = read; }
